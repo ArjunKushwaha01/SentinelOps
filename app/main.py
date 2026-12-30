@@ -230,8 +230,21 @@ async def health():
 # --------------------------------------------------
 
 @app.post("/login")
-async def login(credentials: LoginRequest):
+async def login(credentials: LoginRequest, request: Request):
+    source_ip = request.client.host if request.client else "unknown"
+    request_id = request.state.request_id
+
     if not DEMO_PASSWORD:
+        log_security_event(
+            event_type="authentication_unavailable",
+            source_ip=source_ip,
+            method=request.method,
+            endpoint="/login",
+            status_code=503,
+            request_id=request_id,
+            level=logging.ERROR,
+        )
+
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Authentication is not configured",
@@ -248,16 +261,35 @@ async def login(credentials: LoginRequest):
     )
 
     if not (username_valid and password_valid):
+        log_security_event(
+            event_type="authentication_failure",
+            source_ip=source_ip,
+            method=request.method,
+            endpoint="/login",
+            status_code=401,
+            request_id=request_id,
+            level=logging.WARNING,
+        )
+
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",
         )
 
+    log_security_event(
+        event_type="authentication_success",
+        source_ip=source_ip,
+        method=request.method,
+        endpoint="/login",
+        status_code=200,
+        request_id=request_id,
+        level=logging.INFO,
+    )
+
     return {
         "message": "Login successful",
         "authenticated": True,
     }
-
 
 # --------------------------------------------------
 # Items endpoint
